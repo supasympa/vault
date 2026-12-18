@@ -1,0 +1,144 @@
+{
+ "about": "vowc test: how often each contract clause was checked, as [examples, scenarios, generated]",
+ "passed": false,
+ "files": {
+  "store.vow": "122fd06c45a8dabb7148a96c307118c4374817555cf52c0659e661305c481338",
+  "crypto.vow": "7cf677ff842d4de05c8841a384ba35a753d0f33ea1efa3c35e22fe5edf759fb3"
+ },
+ "fns": {
+  "valid_name": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [
+    [6, 8, 100]
+   ],
+   "examples": 6
+  },
+  "items_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "tokens_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "grants_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "open_store": {
+   "file": "store.vow",
+   "requires": [
+    [0, 5, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_add_new": {
+   "file": "store.vow",
+   "requires": [
+    [0, 6, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_replace": {
+   "file": "store.vow",
+   "requires": [
+    [0, 2, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_get": {
+   "file": "store.vow",
+   "requires": [
+    [0, 5, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_list": {
+   "file": "store.vow",
+   "requires": [
+    [0, 2, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_delete": {
+   "file": "store.vow",
+   "requires": [
+    [0, 2, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_put": {
+   "file": "store.vow",
+   "requires": [
+    [0, 3, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "grant_add": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_by_digest": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_grants": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_list": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_delete": {
+   "file": "store.vow",
+   "requires": [
+    [0, 1, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "seal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  },
+  "unseal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  }
+ }
+}

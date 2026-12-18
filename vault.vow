@@ -6,7 +6,9 @@
 // vault always opens with the key it was sealed with. main calls this first.
 pub fn ensure_vault_key() uses Secret, Rand
 {
-    panic("not written yet");
+    if not has_secret("VAULT_KEY") {
+        keychain_set("VAULT_KEY", random_token(32));
+    }
 }
 
 // The master key, as the stand-in secret() hands out: only seal and unseal
@@ -14,7 +16,7 @@ pub fn ensure_vault_key() uses Secret, Rand
 // ensure_vault_key has never run — main stops with a clear message then.
 pub fn vault_key() -> str uses Secret
 {
-    panic("not written yet");
+    return secret("VAULT_KEY", "");
 }
 
 // The passkey check: the system's own fingerprint, face or password prompt,
@@ -24,5 +26,5 @@ pub fn vault_key() -> str uses Secret
 pub fn unlock(reason: str) -> bool uses Presence
   requires reason.trim().len > 0
 {
-    panic("not written yet");
+    return verify_user(reason);
 }

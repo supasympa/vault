@@ -1,0 +1,21 @@
+{
+ "about": "vowc test: how often each contract clause was checked, as [examples, scenarios, generated]",
+ "passed": true,
+ "files": {
+  "crypto.vow": "7cf677ff842d4de05c8841a384ba35a753d0f33ea1efa3c35e22fe5edf759fb3"
+ },
+ "fns": {
+  "seal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  },
+  "unseal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  }
+ }
+}

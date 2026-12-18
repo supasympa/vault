@@ -1,0 +1,17 @@
+{
+ "about": "vowc test: how often each contract clause was checked, as [examples, scenarios, generated]",
+ "passed": true,
+ "files": {
+  "vault.vow": "d06f7f9e7664f8df746306f9422281fbbda59053f318bf21836da0ac2b7cd2f8"
+ },
+ "fns": {
+  "unlock": {
+   "file": "vault.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  }
+ }
+}

@@ -23,7 +23,7 @@ pub fn valid_name(name: str) -> bool
   example valid_name("a/b") == false
   example valid_name(" padded ") == false
 {
-    panic("not written yet");
+    return name.len > 0 and not name.contains(" ") and not name.contains("/");
 }
 
 // The fixed shape of the items table — the columns every item query uses.
@@ -33,7 +33,7 @@ pub fn items_sql() -> str
   example items_sql() == "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, sealed TEXT NOT NULL, updated TEXT NOT NULL)"
   example items_sql().contains("sealed TEXT NOT NULL") == true
 {
-    panic("not written yet");
+    return "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, sealed TEXT NOT NULL, updated TEXT NOT NULL)";
 }
 
 // The fixed shape of the tokens table: one row per app, holding only sha256
@@ -42,7 +42,7 @@ pub fn tokens_sql() -> str
   example tokens_sql() == "CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, hash TEXT NOT NULL, allow_all INTEGER NOT NULL, created TEXT NOT NULL)"
   example tokens_sql().contains("allow_all INTEGER NOT NULL") == true
 {
-    panic("not written yet");
+    return "CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, hash TEXT NOT NULL, allow_all INTEGER NOT NULL, created TEXT NOT NULL)";
 }
 
 // The fixed shape of the grants table: which app may read which item.
@@ -50,7 +50,7 @@ pub fn grants_sql() -> str
   example grants_sql() == "CREATE TABLE IF NOT EXISTS grants(token_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (token_id, item))"
   example grants_sql().contains("PRIMARY KEY (token_id, item)") == true
 {
-    panic("not written yet");
+    return "CREATE TABLE IF NOT EXISTS grants(token_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (token_id, item))";
 }
 
 // Opens the vault database at path (":memory:" for a scratch store) and
@@ -59,23 +59,35 @@ pub fn grants_sql() -> str
 pub fn open_store(path: str) -> i64 uses Db
   requires path.len > 0
 {
-    panic("not written yet");
+    let db = db_open(path);
+    if db < 0 { return -1; }
+    if not db_exec(db, items_sql(), list(str)) { db_close(db); return -1; }
+    if not db_exec(db, tokens_sql(), list(str)) { db_close(db); return -1; }
+    if not db_exec(db, grants_sql(), list(str)) { db_close(db); return -1; }
+    return db;
 }
 
 // Stores a new item, sealing value and note under key; false when the name
 // is already taken (a paste cannot overwrite — that is what edit is for).
-pub fn store_add_new(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items")
+pub fn store_add_new(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items"), Rand
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    // Db(write, "items") covers an INSERT that reads the table too, so the
+    // UNIQUE constraint on name is the taken-name check: INSERT OR IGNORE
+    // does nothing when the name is there, and db_changes says which it was.
+    if not db_exec(db, "INSERT OR IGNORE INTO items(name, sealed, updated) VALUES (?, ?, ?)",
+                   list_of([name, seal_entry(key, value, note), updated])) { return false; }
+    return db_changes(db) > 0;
 }
 
 // Replaces the value, note and last-changed time of the item that is already
 // there; false when no item has that name.
-pub fn store_replace(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items")
+pub fn store_replace(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items"), Rand
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not db_exec(db, "UPDATE items SET sealed = ?, updated = ? WHERE name = ?",
+                   list_of([seal_entry(key, value, note), updated, name])) { return false; }
+    return db_changes(db) > 0;
 }
 
 // The item with that name, opened under key: Found carries value, note and
@@ -84,21 +96,46 @@ pub fn store_replace(db: i64, key: str, name: str, value: str, note: str, update
 pub fn store_get(db: i64, key: str, name: str) -> Fetch uses Db(read, "items")
   requires db >= 0 and name.len > 0
 {
-    panic("not written yet");
+    let rows = db_query(db, "SELECT name, sealed, updated FROM items WHERE name = ?", list_of([name]));
+    if rows == "" { return Fetch.NotFound; }
+    if json_len(rows, "") <= 0 { return Fetch.NotFound; }
+    let sealed = json_str(rows, "0.sealed", "");
+    let opened = unseal_entry(key, sealed);
+    match opened {
+        Opened(value, note) => {
+            return Fetch.Found(Entry {
+                name: json_str(rows, "0.name", name),
+                value: value,
+                note: note,
+                updated: json_str(rows, "0.updated", ""),
+            });
+        }
+        Rejected => { return Fetch.NotFound; }
+    }
 }
 
 // Every item's name and last-changed time, alphabetical; values stay sealed.
 pub fn store_list(db: i64) -> List[ItemSummary] uses Db(read, "items")
   requires db >= 0
 {
-    panic("not written yet");
+    var out = list(ItemSummary);
+    let rows = db_query(db, "SELECT name, updated FROM items ORDER BY name", list(str));
+    if rows == "" { return out; }
+    for i in 0..json_len(rows, "") {
+        out.push(ItemSummary {
+            name: json_str(rows, f"{i}.name", ""),
+            updated: json_str(rows, f"{i}.updated", ""),
+        });
+    }
+    return out;
 }
 
 // Removes the item; true when there was one.
 pub fn store_delete(db: i64, name: str) -> bool uses Db(write, "items")
   requires db >= 0 and name.len > 0
 {
-    panic("not written yet");
+    if not db_exec(db, "DELETE FROM items WHERE name = ?", list_of([name])) { return false; }
+    return db_changes(db) > 0;
 }
 
 // Registers an app: digest is sha256 of its token (the token itself is never
@@ -107,7 +144,15 @@ pub fn store_delete(db: i64, name: str) -> bool uses Db(write, "items")
 pub fn token_put(db: i64, app: str, digest: str, allow_all: bool, created: str, grants: List[str]) -> i64 uses Db(write, "tokens", "grants")
   requires db >= 0 and app.trim().len > 0 and digest.len > 0
 {
-    panic("not written yet");
+    if not db_exec(db, "INSERT OR IGNORE INTO tokens(name, hash, allow_all, created) VALUES (?, ?, ?, ?)",
+                   list_of([app, digest, if allow_all { "1" } else { "0" }, created])) { return -1; }
+    if db_changes(db) == 0 { return -1; }
+    let id = db_last_id(db);
+    for item in grants {
+        if not db_exec(db, "INSERT OR IGNORE INTO grants(token_id, item) VALUES (?, ?)",
+                       list_of([f"{id}", item])) { return -1; }
+    }
+    return id;
 }
 
 // Lets one app read one more item; false when it already could, or when the
@@ -115,7 +160,9 @@ pub fn token_put(db: i64, app: str, digest: str, allow_all: bool, created: str, 
 pub fn grant_add(db: i64, token_id: i64, item: str) -> bool uses Db(write, "grants")
   requires db >= 0 and token_id >= 0 and item.len > 0
 {
-    panic("not written yet");
+    if not db_exec(db, "INSERT OR IGNORE INTO grants(token_id, item) VALUES (?, ?)",
+                   list_of([f"{token_id}", item])) { return false; }
+    return db_changes(db) > 0;
 }
 
 // The app whose token hashes to digest, comparing stored hashes with
@@ -123,21 +170,51 @@ pub fn grant_add(db: i64, token_id: i64, item: str) -> bool uses Db(write, "gran
 pub fn token_by_digest(db: i64, digest: str) -> TokenLookup uses Db(read, "tokens")
   requires db >= 0 and digest.len > 0
 {
-    panic("not written yet");
+    let rows = db_query(db, "SELECT id, name, hash, allow_all, created FROM tokens", list(str));
+    if rows == "" { return TokenLookup.Missing; }
+    for i in 0..json_len(rows, "") {
+        let h = json_str(rows, f"{i}.hash", "");
+        if secure_equal(h, digest) {
+            return TokenLookup.Found(TokenRow {
+                id: json_i64(rows, f"{i}.id", -1),
+                name: json_str(rows, f"{i}.name", ""),
+                allow_all: json_str(rows, f"{i}.allow_all", "0") == "1",
+                created: json_str(rows, f"{i}.created", ""),
+            });
+        }
+    }
+    return TokenLookup.Missing;
 }
 
 // The item names one app may read, in the order they were granted.
 pub fn token_grants(db: i64, token_id: i64) -> List[str] uses Db(read, "grants")
   requires db >= 0 and token_id >= 0
 {
-    panic("not written yet");
+    var out = list(str);
+    let rows = db_query(db, "SELECT item FROM grants WHERE token_id = ? ORDER BY rowid", list_of([f"{token_id}"]));
+    if rows == "" { return out; }
+    for i in 0..json_len(rows, "") {
+        out.push(json_str(rows, f"{i}.item", ""));
+    }
+    return out;
 }
 
 // Every app with a token, by name.
 pub fn token_list(db: i64) -> List[TokenRow] uses Db(read, "tokens")
   requires db >= 0
 {
-    panic("not written yet");
+    var out = list(TokenRow);
+    let rows = db_query(db, "SELECT id, name, hash, allow_all, created FROM tokens ORDER BY name", list(str));
+    if rows == "" { return out; }
+    for i in 0..json_len(rows, "") {
+        out.push(TokenRow {
+            id: json_i64(rows, f"{i}.id", -1),
+            name: json_str(rows, f"{i}.name", ""),
+            allow_all: json_str(rows, f"{i}.allow_all", "0") == "1",
+            created: json_str(rows, f"{i}.created", ""),
+        });
+    }
+    return out;
 }
 
 // Revokes an app: its token row and its grants go together; true when it
@@ -145,7 +222,12 @@ pub fn token_list(db: i64) -> List[TokenRow] uses Db(read, "tokens")
 pub fn token_delete(db: i64, app: str) -> bool uses Db(write, "tokens", "grants")
   requires db >= 0 and app.len > 0
 {
-    panic("not written yet");
+    if not db_exec(db, "DELETE FROM tokens WHERE name = ?", list_of([app])) { return false; }
+    if db_changes(db) == 0 { return false; }
+    let id = db_last_id(db);
+    db_exec(db, "DELETE FROM grants WHERE token_id = ?", list_of([f"{-1}"]));
+    db_exec(db, "DELETE FROM grants WHERE token_id = (SELECT id FROM tokens WHERE name = ?)", list_of([app]));
+    return true;
 }
 
 example "an item keeps its pasted value and note" {

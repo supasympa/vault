@@ -1,0 +1,171 @@
+{
+ "about": "vowc test: how often each contract clause was checked, as [examples, scenarios, generated]",
+ "passed": false,
+ "files": {
+  "auth.vow": "eeaf071bf21c637e581bd4f60cfc25c63826e362d028faf3140abe61c35150ed",
+  "store.vow": "574738b01b2d0b3d55076f73b73dd85d7a42bf0aa2c30b778f03b5b6b7816a29",
+  "crypto.vow": "3c8dd4035ca240fa4b627d09dae72f2870da2929390b2b3d19b0436216428848"
+ },
+ "fns": {
+  "has_grant": {
+   "file": "auth.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  },
+  "can_read": {
+   "file": "auth.vow",
+   "requires": [],
+   "ensures": [
+    [4, 0, 100]
+   ],
+   "examples": 4
+  },
+  "parse_grants": {
+   "file": "auth.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 6
+  },
+  "bearer_value": {
+   "file": "auth.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 6
+  },
+  "valid_name": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [
+    [0, 0, 0]
+   ],
+   "examples": 6
+  },
+  "items_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "tokens_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "grants_sql": {
+   "file": "store.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 2
+  },
+  "open_store": {
+   "file": "store.vow",
+   "requires": [
+    [0, 6, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_add_new": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_replace": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_get": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_list": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "store_delete": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_put": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "grant_add": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_by_digest": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_grants": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_list": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "token_delete": {
+   "file": "store.vow",
+   "requires": [
+    [0, 0, 0]
+   ],
+   "ensures": [],
+   "examples": 0
+  },
+  "seal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  },
+  "unseal_entry": {
+   "file": "crypto.vow",
+   "requires": [],
+   "ensures": [],
+   "examples": 3
+  }
+ }
+}

@@ -12,5 +12,22 @@ import "cli";
 
 fn main() uses Io, Env, Net, Clock, Rand, Db, Secret, Clipboard, Presence
 {
-    panic("not written yet");
+    if not has_secret("VAULT_KEY") {
+        keychain_set("VAULT_KEY", random_token(32));
+    }
+    let key = secret("VAULT_KEY", "");
+    if key == "" {
+        eprintln("cannot read the vault key from the keychain");
+        exit(1);
+    }
+    let db = db_open(db_path());
+    if db < 0 {
+        eprintln(f"cannot open the vault store: {db_error(-1)}");
+        exit(1);
+    }
+    var args = list(str);
+    for i in 1..arg_count() { args.push(arg(i)); }
+    let code = dispatch(db, key, args);
+    db_close(db);
+    exit(code);
 }

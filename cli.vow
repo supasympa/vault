@@ -27,7 +27,18 @@ fn usage() -> str
   example usage().contains("vault token add APP") == true
   example usage().contains("vault serve") == true
 {
-    panic("not written yet");
+    return "vault add NAME [VALUE] [--note NOTE]   store a secret (paste VALUE when omitted)\n"
+         + "vault paste NAME [--note NOTE]          store whatever is on the clipboard\n"
+         + "vault edit NAME [VALUE] [--note NOTE]   replace one\n"
+         + "vault list                              names and last-changed times\n"
+         + "vault get NAME                          print the value alone\n"
+         + "vault show NAME                         value, note, when it changed\n"
+         + "vault copy NAME                         value onto the clipboard\n"
+         + "vault delete NAME\n"
+         + "vault token add APP ITEM...             mint an app token (\"*\" = every item)\n"
+         + "vault token list\n"
+         + "vault token remove APP\n"
+         + "vault serve [--port N]                  the API other apps call\n";
 }
 
 // Where the store lives: VAULT_DB from the environment, else
@@ -35,7 +46,9 @@ fn usage() -> str
 // the keychain key can open it.
 pub fn db_path() -> str uses Env
 {
-    panic("not written yet");
+    let from_env = env("VAULT_DB", "");
+    if from_env != "" { return from_env; }
+    return env("HOME", "") + "/.secrets.vault.db";
 }
 
 // The i-th word of the command line, or def when there is none.
@@ -45,7 +58,8 @@ fn arg_or(args: List[str], i: i64, def: str) -> str
   example arg_or(list_of(["add"]), 5, "?") == "?"
   example arg_or(list(str), 0, "none") == "none"
 {
-    panic("not written yet");
+    if i < 0 or i >= args.len { return def; }
+    return args[i];
 }
 
 // NAME: the word after the command ("vault add github" -> "github"); "" when
@@ -55,7 +69,7 @@ fn name_arg(args: List[str]) -> str
   example name_arg(list_of(["add"])) == ""
   example name_arg(list(str)) == ""
 {
-    panic("not written yet");
+    return arg_or(args, 1, "");
 }
 
 // VALUE for add/edit: the word after NAME, or "" when the value will be
@@ -65,7 +79,9 @@ fn value_arg(args: List[str]) -> str
   example value_arg(list_of(["add", "github"])) == ""
   example value_arg(list_of(["add", "github", "--note", "work"])) == ""
 {
-    panic("not written yet");
+    let v = arg_or(args, 2, "");
+    if v == "" or v == "--note" { return ""; }
+    return v;
 }
 
 // NOTE for add/edit/paste: the word after --note (quote it to keep spaces);
@@ -75,7 +91,15 @@ fn note_arg(args: List[str]) -> str
   example note_arg(list_of(["add", "github", "ghp_1"])) == ""
   example note_arg(list_of(["add", "github", "--note"])) == ""
 {
-    panic("not written yet");
+    var i = 0;
+    while i < args.len {
+        if args[i] == "--note" {
+            if i + 1 < args.len { return args[i + 1]; }
+            return "";
+        }
+        i += 1;
+    }
+    return "";
 }
 
 // APP for `vault token add`: the third word ("vault token add backup" ->
@@ -85,7 +109,7 @@ fn token_app_arg(args: List[str]) -> str
   example token_app_arg(list_of(["token", "add"])) == ""
   example token_app_arg(list_of(["token"])) == ""
 {
-    panic("not written yet");
+    return arg_or(args, 2, "");
 }
 
 // The grant words of `vault token add APP` ("vault token add backup github
@@ -95,7 +119,11 @@ fn token_grant_args(args: List[str]) -> List[str]
   example token_grant_args(list_of(["token", "add", "backup", "*"])) == list_of(["*"])
   example token_grant_args(list_of(["token", "add", "backup"])) == list(str)
 {
-    panic("not written yet");
+    var out = list(str);
+    if args.len > 3 {
+        for i in 3..args.len { out.push(args[i]); }
+    }
+    return out;
 }
 
 // The port for serve: the word after --port, else DEFAULT_PORT; -1 when that
@@ -107,40 +135,95 @@ fn serve_port(args: List[str]) -> i64
   example serve_port(list_of(["serve", "--port", "abc"])) == -1
   example serve_port(list_of(["serve", "--port"])) == -1
 {
-    panic("not written yet");
+    var i = 0;
+    while i < args.len {
+        if args[i] == "--port" {
+            if i + 1 >= args.len { return -1; }
+            let w = args[i + 1];
+            if not is_i64(w) { return -1; }
+            return parse_i64(w, -1);
+        }
+        i += 1;
+    }
+    return DEFAULT_PORT;
 }
 
 // Everything pasted on stdin up to end of input (Ctrl-D), lines joined with
 // \n; "" when nothing was pasted. The quick way to store a multi-line key.
 fn read_pasted_value() -> str uses Io
 {
-    panic("not written yet");
+    var out = "";
+    var line = stdin_line();
+    while not stdin_eof() {
+        if out != "" { out += "\n"; }
+        out += line;
+        line = stdin_line();
+    }
+    // stdin_line returned "" at end of input; if the last read line was
+    // real but eof already, it was added above.
+    if line != "" {
+        if out != "" { out += "\n"; }
+        out += line;
+    }
+    return out;
 }
 
 // `vault add`: passkey, then a new item from the typed or pasted value.
 // Refuses when the name is taken (that is what edit is for). Prints
 // "added NAME" or the reason.
-fn cmd_add(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items")
+fn cmd_add(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items"), Rand
   requires db >= 0 and valid_name(name) and value.len > 0
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    if not store_add_new(db, key, name, value, note, now_utc()) {
+        eprintln(f"{name} is already in the vault (vault edit {name} to replace it)");
+        return false;
+    }
+    println(f"added {name}");
+    return true;
 }
 
 // `vault paste`: passkey, then whatever is on the clipboard right now
 // becomes the new item's value — copy a key anywhere, then paste it here.
 // Refuses, with the reason, when the clipboard is empty or the name is taken.
-fn cmd_paste(db: i64, key: str, name: str, note: str) -> bool uses Io, Presence, Clock, Clipboard(read), Db(write, "items")
+fn cmd_paste(db: i64, key: str, name: str, note: str) -> bool uses Io, Presence, Clock, Clipboard(read), Db(write, "items"), Rand
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    let value = clipboard_read();
+    if value == "" {
+        eprintln("refused: the clipboard is empty");
+        return false;
+    }
+    if not store_add_new(db, key, name, value, note, now_utc()) {
+        eprintln(f"{name} is already in the vault (vault edit {name} to replace it)");
+        return false;
+    }
+    println(f"added {name}");
+    return true;
 }
 
 // `vault edit`: passkey, then replace the value (and note) of the item that
 // is already there; refuses when there is none.
-fn cmd_edit(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items")
+fn cmd_edit(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items"), Rand
   requires db >= 0 and valid_name(name) and value.len > 0
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    if not store_replace(db, key, name, value, note, now_utc()) {
+        eprintln(f"no item named {name} (vault add {name} to create it)");
+        return false;
+    }
+    println(f"replaced {name}");
+    return true;
 }
 
 // `vault get`: passkey, then the bare value on stdout (nothing else), so it
@@ -148,14 +231,35 @@ fn cmd_edit(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io
 fn cmd_get(db: i64, key: str, name: str) -> bool uses Io, Presence, Db(read, "items")
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    let r = store_get(db, key, name);
+    match r {
+        Found(entry) => { println(entry.value); return true; }
+        NotFound => { eprintln(f"no item named {name}"); return false; }
+    }
 }
 
 // `vault show`: passkey, then the name, note, value and last-changed time.
 fn cmd_show(db: i64, key: str, name: str) -> bool uses Io, Presence, Db(read, "items")
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    let r = store_get(db, key, name);
+    match r {
+        Found(entry) => {
+            println(f"{name}  {entry.updated}");
+            println(f"value  {entry.value}");
+            println(f"note   {entry.note}");
+            return true;
+        }
+        NotFound => { eprintln(f"no item named {name}"); return false; }
+    }
 }
 
 // `vault copy`: passkey, then the value straight onto the clipboard — the
@@ -164,7 +268,26 @@ fn cmd_show(db: i64, key: str, name: str) -> bool uses Io, Presence, Db(read, "i
 fn cmd_copy(db: i64, key: str, name: str) -> bool uses Io, Presence, Clipboard(write), Db(read, "items")
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    let r = store_get(db, key, name);
+    var value = "";
+    var found = false;
+    match r {
+        Found(entry) => { value = entry.value; found = true; }
+        NotFound => { }
+    }
+    if not found {
+        eprintln(f"no item named {name}");
+        return false;
+    }
+    if not clipboard_write(value) {
+        eprintln("refused: the clipboard could not be written");
+        return false;
+    }
+    return true;
 }
 
 // `vault list`: every item's name and when it last changed, alphabetical.
@@ -172,14 +295,33 @@ fn cmd_copy(db: i64, key: str, name: str) -> bool uses Io, Presence, Clipboard(w
 fn cmd_list(db: i64) -> bool uses Io, Db(read, "items")
   requires db >= 0
 {
-    panic("not written yet");
+    let rows = db_query(db, "SELECT name, updated FROM items ORDER BY name", list(str));
+    if rows == "" {
+        eprintln(db_error(db));
+        return false;
+    }
+    for i in 0..json_len(rows, "") {
+        let name = json_str(rows, f"{i}.name", "");
+        let updated = json_str(rows, f"{i}.updated", "");
+        println(f"{name}  {updated}");
+    }
+    return true;
 }
 
 // `vault delete`: passkey, then the item is gone; false when there was none.
 fn cmd_delete(db: i64, name: str) -> bool uses Io, Presence, Db(write, "items")
   requires db >= 0 and valid_name(name)
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    if not store_delete(db, name) {
+        eprintln(f"no item named {name}");
+        return false;
+    }
+    println(f"deleted {name}");
+    return true;
 }
 
 // `vault token add APP ITEM...`: passkey, then a fresh random token for APP
@@ -190,23 +332,68 @@ fn cmd_delete(db: i64, name: str) -> bool uses Io, Presence, Db(write, "items")
 fn cmd_token_add(db: i64, app: str, grants: Grants) -> bool uses Io, Presence, Rand, Clock, Db(write, "tokens", "grants")
   requires db >= 0 and app.trim().len > 0
 {
-    panic("not written yet");
+    if not verify_user("Unlock the secrets vault") {
+        eprintln("refused: the passkey was not passed");
+        return false;
+    }
+    var allow_all = false;
+    var items = list(str);
+    match grants {
+        All => { allow_all = true; }
+        Items(names) => { items = names; }
+        Invalid => {
+            eprintln("invalid grants: use \"*\" alone for every item, or plain item names");
+            return false;
+        }
+    }
+    let token = random_token(32);
+    let id = token_put(db, app, sha256(token), allow_all, now_utc(), items);
+    if id < 0 {
+        eprintln(f"{app} already has a token (vault token remove {app} to take it away)");
+        return false;
+    }
+    println(f"token for {app}:");
+    println(token);
+    println("store it now: it is never shown again");
+    return true;
 }
 
 // `vault token list`: each app, when it was minted, and "all items" or the
 // items it may read. No passkey: no values are involved.
+// Read them with store's token_list and token_grants, never raw SQL. One line
+// per app: NAME, two spaces, MINTED, two spaces, its items space-separated.
 fn cmd_token_list(db: i64) -> bool uses Io, Db(read, "tokens", "grants")
   requires db >= 0
 {
-    panic("not written yet");
+    let rows = token_list(db);
+    for r in rows {
+        if r.allow_all {
+            println(f"{r.name}  {r.created}  all items");
+        } else {
+            let items = token_grants(db, r.id);
+            var line = "";
+            for j in 0..items.len {
+                if j > 0 { line += " "; }
+                line += items[j];
+            }
+            println(f"{r.name}  {r.created}  {line}");
+        }
+    }
+    return true;
 }
 
 // `vault token remove APP`: the app's calls start failing at once. No
 // passkey: taking access away should always be easy.
+// Revoke with store's token_delete; false and a message when there is no such app.
 fn cmd_token_remove(db: i64, app: str) -> bool uses Io, Db(write, "tokens", "grants")
   requires db >= 0 and app.trim().len > 0
 {
-    panic("not written yet");
+    if not token_delete(db, app) {
+        eprintln(f"no token for {app}");
+        return false;
+    }
+    println(f"removed token for {app}");
+    return true;
 }
 
 // Runs one command: args[0] is the command word (add, paste, edit, list, get,
@@ -219,7 +406,116 @@ fn cmd_token_remove(db: i64, app: str) -> bool uses Io, Db(write, "tokens", "gra
 pub fn dispatch(db: i64, key: str, args: List[str]) -> i64 uses Io, Net, Db, Presence, Clipboard, Clock, Rand
   requires db >= 0 and key.len > 0
 {
-    panic("not written yet");
+    let cmd = arg_or(args, 0, "");
+    if cmd == "" {
+        println(usage());
+        return 2;
+    }
+    if cmd == "list" {
+        if args.len > 1 { println(usage()); return 2; }
+        if cmd_list(db) { return 0; }
+        return 1;
+    }
+    if cmd == "add" or cmd == "edit" or cmd == "paste" {
+        let name = arg_or(args, 1, "");
+        if args.len < 2 or not valid_name(name) {
+            println(usage());
+            return 2;
+        }
+        var value = "";
+        var note = "";
+        var i = 2;
+        while i < args.len and args[i] != "--note" {
+            if value != "" {
+                eprintln("one value only");
+                return 2;
+            }
+            value = args[i];
+            i += 1;
+        }
+        if i < args.len and args[i] == "--note" {
+            if i + 1 >= args.len {
+                println(usage());
+                return 2;
+            }
+            note = args[i + 1];
+        }
+        if cmd == "paste" {
+            if args.len > 2 and args[2] != "--note" {
+                println(usage());
+                return 2;
+            }
+            if cmd_paste(db, key, name, note) { return 0; }
+            return 1;
+        }
+        if value == "" {
+            value = read_pasted_value();
+            if value == "" {
+                eprintln("refused: nothing was pasted");
+                return 1;
+            }
+        }
+        if cmd == "add" {
+            if cmd_add(db, key, name, value, note) { return 0; }
+        } else {
+            if cmd_edit(db, key, name, value, note) { return 0; }
+        }
+        return 1;
+    }
+    if cmd == "get" or cmd == "show" or cmd == "copy" or cmd == "delete" {
+        let name = arg_or(args, 1, "");
+        if args.len != 2 or not valid_name(name) {
+            println(usage());
+            return 2;
+        }
+        var ok = false;
+        if cmd == "get" { ok = cmd_get(db, key, name); }
+        if cmd == "show" { ok = cmd_show(db, key, name); }
+        if cmd == "copy" { ok = cmd_copy(db, key, name); }
+        if cmd == "delete" { ok = cmd_delete(db, name); }
+        if ok { return 0; }
+        return 1;
+    }
+    if cmd == "token" {
+        let sub = arg_or(args, 1, "");
+        if sub == "list" {
+            if args.len > 2 { println(usage()); return 2; }
+            if cmd_token_list(db) { return 0; }
+            return 1;
+        }
+        if sub == "add" {
+            let app = token_app_arg(args);
+            if app.trim().len == 0 {
+                println(usage());
+                return 2;
+            }
+            let grants = parse_grants(token_grant_args(args));
+            if cmd_token_add(db, app, grants) { return 0; }
+            return 1;
+        }
+        if sub == "remove" {
+            let app = arg_or(args, 2, "");
+            if app.trim().len == 0 {
+                println(usage());
+                return 2;
+            }
+            if cmd_token_remove(db, app) { return 0; }
+            return 1;
+        }
+        println(usage());
+        return 2;
+    }
+    if cmd == "serve" {
+        let port = serve_port(args);
+        if port < 0 {
+            println(usage());
+            return 2;
+        }
+        serve(db, key, port);
+        return 0;
+    }
+    println(usage());
+    return 2;
 }
 
 example "list prints each name and when it changed" {
@@ -235,4 +531,12 @@ example "token list prints each app and its grants" {
     check token_put(db, "sync", sha256("t2"), true, "2026-12-14 09:00", list(str)) >= 0;
     check cmd_token_list(db);
     check printed() == "backup  2026-12-14 09:00  github aws\nsync  2026-12-14 09:00  all items\n";
+}
+
+example "token remove forgets the app and its grants" {
+    let db = open_store(":memory:");
+    check token_put(db, "backup", sha256("t1"), false, "2026-12-14 09:00", list_of(["github"])) >= 0;
+    check cmd_token_remove(db, "backup");
+    check token_list(db).len == 0;
+    check not cmd_token_remove(db, "backup");
 }

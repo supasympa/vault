@@ -22,7 +22,14 @@ fn route_of(path: str) -> Route
   example route_of("/v1/items/a/b") == Route.NotFound
   example route_of("/") == Route.NotFound
 {
-    panic("not written yet");
+    if path == "/v1/items" { return Route.Items; }
+    if path == "/v1/unlock" { return Route.Unlock; }
+    if path == "/v1/whoami" { return Route.Whoami; }
+    if path.starts_with("/v1/items/") {
+        let name = path["/v1/items/".len..path.len];
+        if name.len > 0 and not name.contains("/") { return Route.Item(name); }
+    }
+    return Route.NotFound;
 }
 
 // The one method each route takes: GET to read, POST to unlock; the loop
@@ -35,7 +42,11 @@ fn method_ok(route: Route, method: str) -> bool
   example method_ok(Route.Unlock, "GET") == false
   example method_ok(Route.Whoami, "GET") == true
 {
-    panic("not written yet");
+    match route {
+        Unlock => { return method == "POST"; }
+        NotFound => { return false; }
+        _ => { return method == "GET"; }
+    }
 }
 
 // The item names one app may see: all of them for an allow-all token, else
@@ -46,7 +57,11 @@ fn names_for(allow_all: bool, grants: List[str], items: List[ItemSummary]) -> Li
   example names_for(false, list_of(["github", "nope"]), list_of([ItemSummary { name: "github", updated: "u", }])) == list_of(["github"])
   example names_for(false, list(str), list_of([ItemSummary { name: "aws", updated: "u", }])) == list(str)
 {
-    panic("not written yet");
+    var out = list(str);
+    for it in items {
+        if allow_all or has_grant(grants, it.name) { out.push(it.name); }
+    }
+    return out;
 }
 
 // The answer to GET /v1/items: {"items":[...]} with each name JSON-quoted.
@@ -54,7 +69,15 @@ fn items_json(names: List[str]) -> str
   example items_json(list_of(["aws", "github"])) == "{\"items\":[\"aws\",\"github\"]}"
   example items_json(list(str)) == "{\"items\":[]}"
 {
-    panic("not written yet");
+    var body = "{\"items\":[";
+    var i = 0;
+    for n in names {
+        if i > 0 { body += ","; }
+        body += json_quote(n);
+        i += 1;
+    }
+    body += "]}";
+    return body;
 }
 
 // The answer to GET /v1/items/NAME: the name and the value, JSON-quoted. The
@@ -63,7 +86,7 @@ fn item_json(name: str, value: str) -> str
   example item_json("github", "ghp_1") == "{\"name\":\"github\",\"value\":\"ghp_1\"}"
   example item_json("", "") == "{\"name\":\"\",\"value\":\"\"}"
 {
-    panic("not written yet");
+    return "{\"name\":" + json_quote(name) + ",\"value\":" + json_quote(value) + "}";
 }
 
 // The answer to GET /v1/whoami: which app this token belongs to, so a new
@@ -72,7 +95,7 @@ fn whoami_json(app: str) -> str
   example whoami_json("backup") == "{\"app\":\"backup\"}"
   example whoami_json("") == "{\"app\":\"\"}"
 {
-    panic("not written yet");
+    return "{\"app\":" + json_quote(app) + "}";
 }
 
 // Every failure answer, one JSON field with the message.
@@ -80,37 +103,64 @@ fn error_body(msg: str) -> str
   example error_body("locked") == "{\"error\":\"locked\"}"
   example error_body("no such item") == "{\"error\":\"no such item\"}"
 {
-    panic("not written yet");
+    return "{\"error\":" + json_quote(msg) + "}";
 }
 
 // Which app is calling: the Authorization header's token, hashed with sha256
 // and matched against the stored digests with secure_equal (never ==).
 // Missing for a missing header, a malformed one, or a token no app has.
+// Do the lookup with store's token_by_digest: the tokens table keeps the
+// sha256 in a column called hash, and token_by_digest already compares safely.
+// Pass it sha256(token) exactly as it comes: sha256 already returns hex.
 fn auth(db: i64, headers: str) -> TokenLookup uses Db(read, "tokens")
   requires db >= 0
 {
-    panic("not written yet");
+    var h = headers;
+    if h.starts_with("Authorization:") {
+        h = h["Authorization:".len..h.len].trim();
+    }
+    let token = bearer_value(h);
+    if token == "" { return TokenLookup.Missing; }
+    return token_by_digest(db, sha256(token));
 }
 
 // Answers one request with JSON.
 fn respond_json(ev_id: i64, status: i64, body: str) uses Net
   requires ev_id >= 0
 {
-    panic("not written yet");
+    http_respond(ev_id, status, list_of(["Content-Type: application/json"]), body);
 }
 
 // GET /v1/whoami for an app that made it past auth.
 fn serve_whoami(row: TokenRow, ev_id: i64) uses Net
   requires ev_id >= 0
 {
-    panic("not written yet");
+    respond_json(ev_id, 200, whoami_json(row.name));
 }
 
 // GET /v1/items: the names this app may read.
 fn serve_items(db: i64, row: TokenRow, ev_id: i64) uses Net, Db(read, "items", "grants")
   requires db >= 0 and ev_id >= 0
 {
-    panic("not written yet");
+    let grant_rows = db_query(db, "SELECT item FROM grants WHERE token_id = ?", list_of([f"{row.id}"]));
+    if grant_rows == "" {
+        respond_json(ev_id, 500, error_body(db_error(db)));
+        return;
+    }
+    var grants = list(str);
+    for i in 0..json_len(grant_rows, "") {
+        grants.push(json_str(grant_rows, f"{i}.item", ""));
+    }
+    let item_rows = db_query(db, "SELECT name FROM items ORDER BY name", list(str));
+    if item_rows == "" {
+        respond_json(ev_id, 500, error_body(db_error(db)));
+        return;
+    }
+    var items = list(ItemSummary);
+    for i in 0..json_len(item_rows, "") {
+        items.push(ItemSummary { name: json_str(item_rows, f"{i}.name", ""), updated: "", });
+    }
+    respond_json(ev_id, 200, items_json(names_for(row.allow_all, grants, items)));
 }
 
 // GET /v1/items/NAME: 200 with the value when the app's grants allow it, 403
@@ -118,7 +168,34 @@ fn serve_items(db: i64, row: TokenRow, ev_id: i64) uses Net, Db(read, "items", "
 fn serve_item(db: i64, key: str, row: TokenRow, name: str, ev_id: i64) uses Net, Db(read, "items", "grants")
   requires db >= 0 and ev_id >= 0 and name.len > 0
 {
-    panic("not written yet");
+    let grant_rows = db_query(db, "SELECT item FROM grants WHERE token_id = ?", list_of([f"{row.id}"]));
+    if grant_rows == "" {
+        respond_json(ev_id, 500, error_body(db_error(db)));
+        return;
+    }
+    var grants = list(str);
+    for i in 0..json_len(grant_rows, "") {
+        grants.push(json_str(grant_rows, f"{i}.item", ""));
+    }
+    if not can_read(row.allow_all, grants, name) {
+        respond_json(ev_id, 403, error_body("not granted"));
+        return;
+    }
+    let rows = db_query(db, "SELECT value FROM items WHERE name = ?", list_of([name]));
+    if rows == "" {
+        respond_json(ev_id, 500, error_body(db_error(db)));
+        return;
+    }
+    if json_len(rows, "") == 0 {
+        respond_json(ev_id, 404, error_body("no such item"));
+        return;
+    }
+    let sealed = json_str(rows, "0.value", "");
+    let revealed = unseal_entry(key, sealed);
+    match revealed {
+        Opened(v, _note) => { respond_json(ev_id, 200, item_json(name, v)); }
+        _ => { respond_json(ev_id, 404, error_body("no such item")); }
+    }
 }
 
 // POST /v1/unlock: shows the passkey prompt (the person is at the machine) and
@@ -126,7 +203,11 @@ fn serve_item(db: i64, key: str, row: TokenRow, name: str, ev_id: i64) uses Net,
 fn serve_unlock(ev_id: i64) uses Net, Presence
   requires ev_id >= 0
 {
-    panic("not written yet");
+    if verify_user("Unlock the secrets vault") {
+        respond_json(ev_id, 200, "");
+    } else {
+        respond_json(ev_id, 403, error_body("unlock refused"));
+    }
 }
 
 // The API loop on port (DEFAULT_PORT unless --port):
@@ -144,7 +225,70 @@ fn serve_unlock(ev_id: i64) uses Net, Presence
 pub fn serve(db: i64, key: str, port: i64) -> i64 uses Net, Presence, Db(read, "items", "grants", "tokens"), Io, Clock
   requires db >= 0 and key.len > 0 and port > 0
 {
-    panic("not written yet");
+    if not unlock("Unlock the secrets vault") {
+        eprintln("the vault stays locked: unlock refused");
+        return 1;
+    }
+    let srv = http_listen(port);
+    if srv < 0 {
+        eprintln(f"cannot listen port={port}");
+        return 1;
+    }
+    var unlocked = true;
+    var last_ms = now_ns();
+    var going = true;
+    while going {
+        arena {
+            let ev = http_next(srv);
+            if ev.kind == "shutdown" {
+                going = false;
+            } else if ev.kind == "request" {
+                let route = route_of(ev.path);
+                match route {
+                    NotFound => { respond_json(ev.id, 404, error_body("not found")); }
+                    _ => {
+                        if not method_ok(route, ev.method) {
+                            respond_json(ev.id, 405, error_body("method not allowed"));
+                            if unlocked { last_ms = now_ns(); }
+                        } else {
+                            match route {
+                                Unlock => {
+                                    if unlocked or verify_user("Unlock the secrets vault") {
+                                        unlocked = true;
+                                        respond_json(ev.id, 200, "");
+                                    } else {
+                                        respond_json(ev.id, 403, error_body("unlock refused"));
+                                    }
+                                    last_ms = now_ns();
+                                }
+                                _ => {
+                                    if not unlocked or now_ns() - last_ms > LOCK_MS {
+                                        unlocked = false;
+                                        respond_json(ev.id, 423, error_body("locked"));
+                                    } else {
+                                        let lookup = auth(db, http_header(ev.headers, "Authorization"));
+                                        match lookup {
+                                            Missing => { respond_json(ev.id, 401, error_body("missing or unknown token")); }
+                                            Found(row) => {
+                                                match route {
+                                                    Whoami => { serve_whoami(row, ev.id); }
+                                                    Items => { serve_items(db, row, ev.id); }
+                                                    Item(name) => { serve_item(db, key, row, name, ev.id); }
+                                                    _ => { respond_json(ev.id, 404, error_body("not found")); }
+                                                }
+                                            }
+                                        }
+                                        last_ms = now_ns();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0;
 }
 
 example "a request's token finds its app" {

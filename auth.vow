@@ -7,12 +7,15 @@ import "store";
 pub union Grants { All, Items(List[str]), Invalid, }
 
 // True when grants lists item by its exact name.
-fn has_grant(grants: List[str], item: str) -> bool
+pub fn has_grant(grants: List[str], item: str) -> bool
   example has_grant(list_of(["github", "aws"]), "aws") == true
   example has_grant(list_of(["github"]), "AWS") == false
   example has_grant(list(str), "github") == false
 {
-    panic("not written yet");
+    for g in grants {
+        if g == item { return true; }
+    }
+    return false;
 }
 
 // True when the app behind a token may read item: every item, or this one
@@ -24,7 +27,7 @@ pub fn can_read(allow_all: bool, grants: List[str], item: str) -> bool
   example can_read(false, list_of(["github"]), "aws") == false
   example can_read(false, list(str), "github") == false
 {
-    panic("not written yet");
+    return allow_all or has_grant(grants, item);
 }
 
 // Reads the words after `vault token add APP` as a permission: "*" alone
@@ -39,7 +42,14 @@ pub fn parse_grants(args: List[str]) -> Grants
   example parse_grants(list_of(["*", "github"])) == Grants.Invalid
   example parse_grants(list_of([""])) == Grants.Invalid
 {
-    panic("not written yet");
+    if args.len == 0 { return Grants.Invalid; }
+    if args.len == 1 and args[0] == "*" { return Grants.All; }
+    var names = list(str);
+    for a in args {
+        if a == "" or a == "*" { return Grants.Invalid; }
+        if not has_grant(names, a) { names.push(a); }
+    }
+    return Grants.Items(names);
 }
 
 // The token out of an Authorization header value: "Bearer abc" gives "abc".
@@ -53,7 +63,11 @@ pub fn bearer_value(header: str) -> str
   example bearer_value("Bearer ") == ""
   example bearer_value("") == ""
 {
-    panic("not written yet");
+    if not header.starts_with("Bearer ") { return ""; }
+    let rest = header["Bearer ".len..header.len];
+    let words = rest.words();
+    if words.len != 1 { return ""; }
+    return words[0];
 }
 
 example "an app token grants only its items" {
