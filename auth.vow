@@ -1,0 +1,70 @@
+// Which app may read which item: the grants a token carries, the
+// Authorization header that carries a token, and the words of the
+// `token add` command. Pure logic, so every rule here is pinned by examples.
+
+import "store";
+
+pub union Grants { All, Items(List[str]), Invalid, }
+
+// True when grants lists item by its exact name.
+fn has_grant(grants: List[str], item: str) -> bool
+  example has_grant(list_of(["github", "aws"]), "aws") == true
+  example has_grant(list_of(["github"]), "AWS") == false
+  example has_grant(list(str), "github") == false
+{
+    panic("not written yet");
+}
+
+// True when the app behind a token may read item: every item, or this one
+// grant.
+pub fn can_read(allow_all: bool, grants: List[str], item: str) -> bool
+  ensures result == (allow_all or has_grant(grants, item))
+  example can_read(true, list(str), "anything") == true
+  example can_read(false, list_of(["github"]), "github") == true
+  example can_read(false, list_of(["github"]), "aws") == false
+  example can_read(false, list(str), "github") == false
+{
+    panic("not written yet");
+}
+
+// Reads the words after `vault token add APP` as a permission: "*" alone
+// grants every item, plain names grant those, a repeated name collapses, and
+// anything else (nothing, "*" mixed with names, an empty word) is Invalid,
+// which the command answers with its own help.
+pub fn parse_grants(args: List[str]) -> Grants
+  example parse_grants(list_of(["*"])) == Grants.All
+  example parse_grants(list_of(["github", "aws"])) == Grants.Items(list_of(["github", "aws"]))
+  example parse_grants(list_of(["a", "a"])) == Grants.Items(list_of(["a"]))
+  example parse_grants(list(str)) == Grants.Invalid
+  example parse_grants(list_of(["*", "github"])) == Grants.Invalid
+  example parse_grants(list_of([""])) == Grants.Invalid
+{
+    panic("not written yet");
+}
+
+// The token out of an Authorization header value: "Bearer abc" gives "abc".
+// Anything else gives "": another scheme, a lowercase bearer, an empty
+// token, or a second word.
+pub fn bearer_value(header: str) -> str
+  example bearer_value("Bearer abc123") == "abc123"
+  example bearer_value("bearer abc123") == ""
+  example bearer_value("Basic dXNlcg==") == ""
+  example bearer_value("Bearer a b") == ""
+  example bearer_value("Bearer ") == ""
+  example bearer_value("") == ""
+{
+    panic("not written yet");
+}
+
+example "an app token grants only its items" {
+    let db = open_store(":memory:");
+    let tid = token_put(db, "backup", sha256("tok"), false, "2026-12-14 09:00", list_of(["github"]));
+    check tid >= 0;
+    check can_read(false, token_grants(db, tid), "github");
+    check not can_read(false, token_grants(db, tid), "aws");
+    check token_by_digest(db, sha256("tok")) == TokenLookup.Found(TokenRow { id: tid, name: "backup", allow_all: false, created: "2026-12-14 09:00", });
+    check token_by_digest(db, sha256("nope")) == TokenLookup.Missing;
+    check not grant_add(db, tid, "github");
+    check token_delete(db, "backup");
+    check token_by_digest(db, sha256("tok")) == TokenLookup.Missing;
+}

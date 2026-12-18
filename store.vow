@@ -1,0 +1,190 @@
+// The SQLite store: items sealed under the master key, and the apps with
+// tokens and grants. Nothing here prints, reads stdin or touches the keychain
+// — callers pass the database handle and the key in, so scenarios can drive
+// every function.
+
+import "crypto";
+
+pub struct Entry { name: str, value: str, note: str, updated: str, }
+pub union Fetch { Found(Entry), NotFound, }
+pub struct ItemSummary { name: str, updated: str, }
+pub struct TokenRow { id: i64, name: str, allow_all: bool, created: str, }
+pub union TokenLookup { Found(TokenRow), Missing, }
+
+// True for the one shape of item name the whole vault agrees on: nonempty, no
+// spaces, no slashes — so a name stands alone as a word on the command line
+// and as a path segment in the API.
+pub fn valid_name(name: str) -> bool
+  ensures result == (name.len > 0 and not name.contains(" ") and not name.contains("/"))
+  example valid_name("github") == true
+  example valid_name("aws-key_1.2") == true
+  example valid_name("") == false
+  example valid_name("a b") == false
+  example valid_name("a/b") == false
+  example valid_name(" padded ") == false
+{
+    panic("not written yet");
+}
+
+// The fixed shape of the items table — the columns every item query uses.
+// (Vow consts hold numbers and bools only, so each table's CREATE TABLE
+// lives in the pub fn beside open_store, which runs all three.)
+pub fn items_sql() -> str
+  example items_sql() == "CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, sealed TEXT NOT NULL, updated TEXT NOT NULL)"
+  example items_sql().contains("sealed TEXT NOT NULL") == true
+{
+    panic("not written yet");
+}
+
+// The fixed shape of the tokens table: one row per app, holding only sha256
+// of its token — never the token itself.
+pub fn tokens_sql() -> str
+  example tokens_sql() == "CREATE TABLE IF NOT EXISTS tokens(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, hash TEXT NOT NULL, allow_all INTEGER NOT NULL, created TEXT NOT NULL)"
+  example tokens_sql().contains("allow_all INTEGER NOT NULL") == true
+{
+    panic("not written yet");
+}
+
+// The fixed shape of the grants table: which app may read which item.
+pub fn grants_sql() -> str
+  example grants_sql() == "CREATE TABLE IF NOT EXISTS grants(token_id INTEGER NOT NULL, item TEXT NOT NULL, PRIMARY KEY (token_id, item))"
+  example grants_sql().contains("PRIMARY KEY (token_id, item)") == true
+{
+    panic("not written yet");
+}
+
+// Opens the vault database at path (":memory:" for a scratch store) and
+// creates the three tables on first use; the handle, or -1 when it cannot
+// be opened (db_error says why).
+pub fn open_store(path: str) -> i64 uses Db
+  requires path.len > 0
+{
+    panic("not written yet");
+}
+
+// Stores a new item, sealing value and note under key; false when the name
+// is already taken (a paste cannot overwrite — that is what edit is for).
+pub fn store_add_new(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// Replaces the value, note and last-changed time of the item that is already
+// there; false when no item has that name.
+pub fn store_replace(db: i64, key: str, name: str, value: str, note: str, updated: str) -> bool uses Db(write, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// The item with that name, opened under key: Found carries value, note and
+// updated. NotFound when there is no such item, or when it no longer opens
+// (the key or the sealed text changed since it was written).
+pub fn store_get(db: i64, key: str, name: str) -> Fetch uses Db(read, "items")
+  requires db >= 0 and name.len > 0
+{
+    panic("not written yet");
+}
+
+// Every item's name and last-changed time, alphabetical; values stay sealed.
+pub fn store_list(db: i64) -> List[ItemSummary] uses Db(read, "items")
+  requires db >= 0
+{
+    panic("not written yet");
+}
+
+// Removes the item; true when there was one.
+pub fn store_delete(db: i64, name: str) -> bool uses Db(write, "items")
+  requires db >= 0 and name.len > 0
+{
+    panic("not written yet");
+}
+
+// Registers an app: digest is sha256 of its token (the token itself is never
+// stored), with the given grants; returns the new row's id, or -1 when the
+// app name is taken or the write fails.
+pub fn token_put(db: i64, app: str, digest: str, allow_all: bool, created: str, grants: List[str]) -> i64 uses Db(write, "tokens", "grants")
+  requires db >= 0 and app.trim().len > 0 and digest.len > 0
+{
+    panic("not written yet");
+}
+
+// Lets one app read one more item; false when it already could, or when the
+// write fails.
+pub fn grant_add(db: i64, token_id: i64, item: str) -> bool uses Db(write, "grants")
+  requires db >= 0 and token_id >= 0 and item.len > 0
+{
+    panic("not written yet");
+}
+
+// The app whose token hashes to digest, comparing stored hashes with
+// secure_equal (never ==); Missing when no app matches.
+pub fn token_by_digest(db: i64, digest: str) -> TokenLookup uses Db(read, "tokens")
+  requires db >= 0 and digest.len > 0
+{
+    panic("not written yet");
+}
+
+// The item names one app may read, in the order they were granted.
+pub fn token_grants(db: i64, token_id: i64) -> List[str] uses Db(read, "grants")
+  requires db >= 0 and token_id >= 0
+{
+    panic("not written yet");
+}
+
+// Every app with a token, by name.
+pub fn token_list(db: i64) -> List[TokenRow] uses Db(read, "tokens")
+  requires db >= 0
+{
+    panic("not written yet");
+}
+
+// Revokes an app: its token row and its grants go together; true when it
+// existed.
+pub fn token_delete(db: i64, app: str) -> bool uses Db(write, "tokens", "grants")
+  requires db >= 0 and app.len > 0
+{
+    panic("not written yet");
+}
+
+example "an item keeps its pasted value and note" {
+    let db = open_store(":memory:");
+    check store_add_new(db, "k", "github", "ghp_123", "work key", "2026-12-14 09:00");
+    check store_get(db, "k", "github") == Fetch.Found(Entry { name: "github", value: "ghp_123", note: "work key", updated: "2026-12-14 09:00", });
+    check store_list(db) == list_of([ItemSummary { name: "github", updated: "2026-12-14 09:00", }]);
+}
+
+example "a taken name, a missing item and a delete" {
+    let db = open_store(":memory:");
+    check store_add_new(db, "k", "github", "1", "", "2026-12-14 09:00");
+    check not store_add_new(db, "k", "github", "2", "", "2026-12-14 09:00");
+    check not store_replace(db, "k", "aws", "3", "", "2026-12-14 09:00");
+    check store_replace(db, "k", "github", "ghp_9", "new note", "2026-12-15 10:00");
+    check store_get(db, "k", "github") == Fetch.Found(Entry { name: "github", value: "ghp_9", note: "new note", updated: "2026-12-15 10:00", });
+    check store_delete(db, "github");
+    check store_get(db, "k", "github") == Fetch.NotFound;
+    check not store_delete(db, "github");
+}
+
+example "list is alphabetical and shows no values" {
+    let db = open_store(":memory:");
+    check store_add_new(db, "k", "zeta", "1", "", "2026-12-14 09:00");
+    check store_add_new(db, "k", "alpha", "2", "", "2026-12-14 09:00");
+    check store_list(db) == list_of([ItemSummary { name: "alpha", updated: "2026-12-14 09:00", }, ItemSummary { name: "zeta", updated: "2026-12-14 09:00", }]);
+}
+
+example "an item sealed with another key reads as missing" {
+    let db = open_store(":memory:");
+    check store_add_new(db, "k1", "github", "ghp_1", "", "2026-12-14 09:00");
+    check store_get(db, "k2", "github") == Fetch.NotFound;
+    check store_get(db, "k1", "github") == Fetch.Found(Entry { name: "github", value: "ghp_1", note: "", updated: "2026-12-14 09:00", });
+}
+
+example "an app name holds one token at a time" {
+    let db = open_store(":memory:");
+    check token_put(db, "backup", sha256("a"), false, "2026-12-14 09:00", list_of(["github"])) >= 0;
+    check token_put(db, "backup", sha256("b"), true, "2026-12-14 09:00", list(str)) == -1;
+    check token_delete(db, "backup");
+    check token_put(db, "backup", sha256("b"), true, "2026-12-14 09:00", list(str)) >= 0;
+}

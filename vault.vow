@@ -1,0 +1,28 @@
+// The master key, kept by the operating system's own keychain, and the
+// passkey: the system's fingerprint or face prompt that guards every command.
+
+// Makes the vault's master key once — a random 32-byte token stored with
+// keychain_set under VAULT_KEY — and leaves an existing key untouched, so the
+// vault always opens with the key it was sealed with. main calls this first.
+pub fn ensure_vault_key() uses Secret, Rand
+{
+    panic("not written yet");
+}
+
+// The master key, as the stand-in secret() hands out: only seal and unseal
+// read through it, so printing or logging it shows nothing. "" when
+// ensure_vault_key has never run — main stops with a clear message then.
+pub fn vault_key() -> str uses Secret
+{
+    panic("not written yet");
+}
+
+// The passkey check: the system's own fingerprint, face or password prompt,
+// with reason shown to the person. True only when they pass; false when they
+// cancel, fail, or no passkey is enrolled — never a crash, so a caller can
+// simply refuse and say why.
+pub fn unlock(reason: str) -> bool uses Presence
+  requires reason.trim().len > 0
+{
+    panic("not written yet");
+}

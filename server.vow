@@ -1,0 +1,156 @@
+// The API other apps call: one Bearer token per app, grants the person chose,
+// a passkey unlock before it starts and an auto-lock after inactivity. The
+// apps are on this machine — run it with VOW_LISTEN_HOST=127.0.0.1.
+
+import "store";
+import "auth";
+import "vault";
+
+pub const DEFAULT_PORT: i64 = 8787;
+const LOCK_MS: i64 = 900000;   // the auto-lock: 15 minutes after the last answered request
+
+union Route { Items, Item(str), Unlock, Whoami, NotFound, }
+
+// Where a request path leads: the two item reads, the unlock, the token
+// check — or nowhere (an empty name, a name with a slash, anything else).
+fn route_of(path: str) -> Route
+  example route_of("/v1/items") == Route.Items
+  example route_of("/v1/items/github") == Route.Item("github")
+  example route_of("/v1/unlock") == Route.Unlock
+  example route_of("/v1/whoami") == Route.Whoami
+  example route_of("/v1/items/") == Route.NotFound
+  example route_of("/v1/items/a/b") == Route.NotFound
+  example route_of("/") == Route.NotFound
+{
+    panic("not written yet");
+}
+
+// The one method each route takes: GET to read, POST to unlock; the loop
+// answers 405 for the rest.
+fn method_ok(route: Route, method: str) -> bool
+  example method_ok(Route.Items, "GET") == true
+  example method_ok(Route.Items, "POST") == false
+  example method_ok(Route.Item("github"), "GET") == true
+  example method_ok(Route.Unlock, "POST") == true
+  example method_ok(Route.Unlock, "GET") == false
+  example method_ok(Route.Whoami, "GET") == true
+{
+    panic("not written yet");
+}
+
+// The item names one app may see: all of them for an allow-all token, else
+// the granted names that exist, in the vault's alphabetical order.
+fn names_for(allow_all: bool, grants: List[str], items: List[ItemSummary]) -> List[str]
+  example names_for(true, list(str), list_of([ItemSummary { name: "aws", updated: "u", }])) == list_of(["aws"])
+  example names_for(false, list_of(["github"]), list_of([ItemSummary { name: "aws", updated: "u", }, ItemSummary { name: "github", updated: "u", }])) == list_of(["github"])
+  example names_for(false, list_of(["github", "nope"]), list_of([ItemSummary { name: "github", updated: "u", }])) == list_of(["github"])
+  example names_for(false, list(str), list_of([ItemSummary { name: "aws", updated: "u", }])) == list(str)
+{
+    panic("not written yet");
+}
+
+// The answer to GET /v1/items: {"items":[...]} with each name JSON-quoted.
+fn items_json(names: List[str]) -> str
+  example items_json(list_of(["aws", "github"])) == "{\"items\":[\"aws\",\"github\"]}"
+  example items_json(list(str)) == "{\"items\":[]}"
+{
+    panic("not written yet");
+}
+
+// The answer to GET /v1/items/NAME: the name and the value, JSON-quoted. The
+// note stays with the person; an app gets only what it was granted.
+fn item_json(name: str, value: str) -> str
+  example item_json("github", "ghp_1") == "{\"name\":\"github\",\"value\":\"ghp_1\"}"
+  example item_json("", "") == "{\"name\":\"\",\"value\":\"\"}"
+{
+    panic("not written yet");
+}
+
+// The answer to GET /v1/whoami: which app this token belongs to, so a new
+// integration can check it wired its token up right.
+fn whoami_json(app: str) -> str
+  example whoami_json("backup") == "{\"app\":\"backup\"}"
+  example whoami_json("") == "{\"app\":\"\"}"
+{
+    panic("not written yet");
+}
+
+// Every failure answer, one JSON field with the message.
+fn error_body(msg: str) -> str
+  example error_body("locked") == "{\"error\":\"locked\"}"
+  example error_body("no such item") == "{\"error\":\"no such item\"}"
+{
+    panic("not written yet");
+}
+
+// Which app is calling: the Authorization header's token, hashed with sha256
+// and matched against the stored digests with secure_equal (never ==).
+// Missing for a missing header, a malformed one, or a token no app has.
+fn auth(db: i64, headers: str) -> TokenLookup uses Db(read, "tokens")
+  requires db >= 0
+{
+    panic("not written yet");
+}
+
+// Answers one request with JSON.
+fn respond_json(ev_id: i64, status: i64, body: str) uses Net
+  requires ev_id >= 0
+{
+    panic("not written yet");
+}
+
+// GET /v1/whoami for an app that made it past auth.
+fn serve_whoami(row: TokenRow, ev_id: i64) uses Net
+  requires ev_id >= 0
+{
+    panic("not written yet");
+}
+
+// GET /v1/items: the names this app may read.
+fn serve_items(db: i64, row: TokenRow, ev_id: i64) uses Net, Db(read, "items", "grants")
+  requires db >= 0 and ev_id >= 0
+{
+    panic("not written yet");
+}
+
+// GET /v1/items/NAME: 200 with the value when the app's grants allow it, 403
+// when they do not, 404 when there is no such item (or it no longer opens).
+fn serve_item(db: i64, key: str, row: TokenRow, name: str, ev_id: i64) uses Net, Db(read, "items", "grants")
+  requires db >= 0 and ev_id >= 0 and name.len > 0
+{
+    panic("not written yet");
+}
+
+// POST /v1/unlock: shows the passkey prompt (the person is at the machine) and
+// answers 200 with an empty body when they pass, 403 with the reason when not.
+fn serve_unlock(ev_id: i64) uses Net, Presence
+  requires ev_id >= 0
+{
+    panic("not written yet");
+}
+
+// The API loop on port (DEFAULT_PORT unless --port):
+// - it will not start until the person passes the passkey
+//   (vault.unlock("Unlock the secrets vault"));
+// - while unlocked, a valid Bearer token reads GET /v1/items and
+//   GET /v1/items/NAME within its grants, GET /v1/whoami names the app, and
+//   POST /v1/unlock just answers 200;
+// - LOCK_MS after the last answered request the vault locks again and every
+//   route but /v1/unlock answers 423 {"error":"locked"};
+// - a missing or unknown token is 401, an ungranted item 403, a wrong method
+//   405, an unknown path 404.
+// Each event is handled in its own arena. Returns the exit code (0 on
+// shutdown).
+pub fn serve(db: i64, key: str, port: i64) -> i64 uses Net, Presence, Db(read, "items", "grants", "tokens"), Io, Clock
+  requires db >= 0 and key.len > 0 and port > 0
+{
+    panic("not written yet");
+}
+
+example "a request's token finds its app" {
+    let db = open_store(":memory:");
+    let tid = token_put(db, "sync", sha256("tok"), false, "2026-12-14 09:00", list_of(["github"]));
+    check auth(db, "Authorization: Bearer tok") == TokenLookup.Found(TokenRow { id: tid, name: "sync", allow_all: false, created: "2026-12-14 09:00", });
+    check auth(db, "Authorization: Bearer nope") == TokenLookup.Missing;
+    check auth(db, "") == TokenLookup.Missing;
+}

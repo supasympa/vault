@@ -1,0 +1,10 @@
+// What this program may ever do. Altar keeps this file; vowc check holds the code to it.
+allow Io;
+allow Env;
+allow Clock;
+allow Rand;
+allow Secret;
+allow Presence;
+allow Clipboard;
+allow Db;
+allow Net in "server.vow";

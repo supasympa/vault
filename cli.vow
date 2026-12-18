@@ -1,0 +1,238 @@
+// The commands a person types. Everything arrives here as words; the pure
+// helpers that pick the words apart carry the grammar in their examples, and
+// the two print scenarios pin the output formats.
+
+import "vault";
+import "store";
+import "auth";
+import "server";
+
+// What `vault` prints with no command: one line per command.
+//   vault add NAME [VALUE] [--note NOTE]   store a secret (paste VALUE when omitted)
+//   vault paste NAME [--note NOTE]          store whatever is on the clipboard
+//   vault edit NAME [VALUE] [--note NOTE]   replace one
+//   vault list                              names and last-changed times
+//   vault get NAME                          print the value alone
+//   vault show NAME                         value, note, when it changed
+//   vault copy NAME                         value onto the clipboard
+//   vault delete NAME
+//   vault token add APP ITEM...             mint an app token ("*" = every item)
+//   vault token list
+//   vault token remove APP
+//   vault serve [--port N]                  the API other apps call
+fn usage() -> str
+  example usage().contains("vault add NAME") == true
+  example usage().contains("vault paste NAME") == true
+  example usage().contains("vault copy NAME") == true
+  example usage().contains("vault token add APP") == true
+  example usage().contains("vault serve") == true
+{
+    panic("not written yet");
+}
+
+// Where the store lives: VAULT_DB from the environment, else
+// $HOME/.secrets.vault.db — one file: copy it to move the vault, but only
+// the keychain key can open it.
+pub fn db_path() -> str uses Env
+{
+    panic("not written yet");
+}
+
+// The i-th word of the command line, or def when there is none.
+fn arg_or(args: List[str], i: i64, def: str) -> str
+  example arg_or(list_of(["add", "github"]), 1, "?") == "github"
+  example arg_or(list_of(["add", "github"]), 0, "?") == "add"
+  example arg_or(list_of(["add"]), 5, "?") == "?"
+  example arg_or(list(str), 0, "none") == "none"
+{
+    panic("not written yet");
+}
+
+// NAME: the word after the command ("vault add github" -> "github"); "" when
+// the person gave none.
+fn name_arg(args: List[str]) -> str
+  example name_arg(list_of(["add", "github"])) == "github"
+  example name_arg(list_of(["add"])) == ""
+  example name_arg(list(str)) == ""
+{
+    panic("not written yet");
+}
+
+// VALUE for add/edit: the word after NAME, or "" when the value will be
+// pasted on stdin instead (--note is not a value).
+fn value_arg(args: List[str]) -> str
+  example value_arg(list_of(["add", "github", "ghp_1"])) == "ghp_1"
+  example value_arg(list_of(["add", "github"])) == ""
+  example value_arg(list_of(["add", "github", "--note", "work"])) == ""
+{
+    panic("not written yet");
+}
+
+// NOTE for add/edit/paste: the word after --note (quote it to keep spaces);
+// "" when there is none, or nothing follows it.
+fn note_arg(args: List[str]) -> str
+  example note_arg(list_of(["add", "github", "--note", "work key"])) == "work key"
+  example note_arg(list_of(["add", "github", "ghp_1"])) == ""
+  example note_arg(list_of(["add", "github", "--note"])) == ""
+{
+    panic("not written yet");
+}
+
+// APP for `vault token add`: the third word ("vault token add backup" ->
+// "backup"); "" when missing.
+fn token_app_arg(args: List[str]) -> str
+  example token_app_arg(list_of(["token", "add", "backup"])) == "backup"
+  example token_app_arg(list_of(["token", "add"])) == ""
+  example token_app_arg(list_of(["token"])) == ""
+{
+    panic("not written yet");
+}
+
+// The grant words of `vault token add APP` ("vault token add backup github
+// aws" -> ["github", "aws"]); empty when the command gave none.
+fn token_grant_args(args: List[str]) -> List[str]
+  example token_grant_args(list_of(["token", "add", "backup", "github", "aws"])) == list_of(["github", "aws"])
+  example token_grant_args(list_of(["token", "add", "backup", "*"])) == list_of(["*"])
+  example token_grant_args(list_of(["token", "add", "backup"])) == list(str)
+{
+    panic("not written yet");
+}
+
+// The port for serve: the word after --port, else DEFAULT_PORT; -1 when that
+// word is missing or not a number.
+fn serve_port(args: List[str]) -> i64
+  example serve_port(list_of(["serve"])) == DEFAULT_PORT
+  example serve_port(list(str)) == DEFAULT_PORT
+  example serve_port(list_of(["serve", "--port", "9000"])) == 9000
+  example serve_port(list_of(["serve", "--port", "abc"])) == -1
+  example serve_port(list_of(["serve", "--port"])) == -1
+{
+    panic("not written yet");
+}
+
+// Everything pasted on stdin up to end of input (Ctrl-D), lines joined with
+// \n; "" when nothing was pasted. The quick way to store a multi-line key.
+fn read_pasted_value() -> str uses Io
+{
+    panic("not written yet");
+}
+
+// `vault add`: passkey, then a new item from the typed or pasted value.
+// Refuses when the name is taken (that is what edit is for). Prints
+// "added NAME" or the reason.
+fn cmd_add(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items")
+  requires db >= 0 and valid_name(name) and value.len > 0
+{
+    panic("not written yet");
+}
+
+// `vault paste`: passkey, then whatever is on the clipboard right now
+// becomes the new item's value — copy a key anywhere, then paste it here.
+// Refuses, with the reason, when the clipboard is empty or the name is taken.
+fn cmd_paste(db: i64, key: str, name: str, note: str) -> bool uses Io, Presence, Clock, Clipboard(read), Db(write, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// `vault edit`: passkey, then replace the value (and note) of the item that
+// is already there; refuses when there is none.
+fn cmd_edit(db: i64, key: str, name: str, value: str, note: str) -> bool uses Io, Presence, Clock, Db(write, "items")
+  requires db >= 0 and valid_name(name) and value.len > 0
+{
+    panic("not written yet");
+}
+
+// `vault get`: passkey, then the bare value on stdout (nothing else), so it
+// pipes cleanly; the reason for a miss goes to stderr.
+fn cmd_get(db: i64, key: str, name: str) -> bool uses Io, Presence, Db(read, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// `vault show`: passkey, then the name, note, value and last-changed time.
+fn cmd_show(db: i64, key: str, name: str) -> bool uses Io, Presence, Db(read, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// `vault copy`: passkey, then the value straight onto the clipboard — the
+// fastest read: copy here, paste anywhere. False, with the reason, when the
+// item is missing or the clipboard refuses.
+fn cmd_copy(db: i64, key: str, name: str) -> bool uses Io, Presence, Clipboard(write), Db(read, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// `vault list`: every item's name and when it last changed, alphabetical.
+// No passkey: this shows no values, and values stay sealed.
+fn cmd_list(db: i64) -> bool uses Io, Db(read, "items")
+  requires db >= 0
+{
+    panic("not written yet");
+}
+
+// `vault delete`: passkey, then the item is gone; false when there was none.
+fn cmd_delete(db: i64, name: str) -> bool uses Io, Presence, Db(write, "items")
+  requires db >= 0 and valid_name(name)
+{
+    panic("not written yet");
+}
+
+// `vault token add APP ITEM...`: passkey, then a fresh random token for APP
+// with those grants (auth.parse_grants shapes them). Prints the token once —
+// only its sha256 is stored — so paste it into the other app now: it is
+// never shown again. False, with the reason, when the grants are invalid or
+// the app name is taken.
+fn cmd_token_add(db: i64, app: str, grants: Grants) -> bool uses Io, Presence, Rand, Clock, Db(write, "tokens", "grants")
+  requires db >= 0 and app.trim().len > 0
+{
+    panic("not written yet");
+}
+
+// `vault token list`: each app, when it was minted, and "all items" or the
+// items it may read. No passkey: no values are involved.
+fn cmd_token_list(db: i64) -> bool uses Io, Db(read, "tokens", "grants")
+  requires db >= 0
+{
+    panic("not written yet");
+}
+
+// `vault token remove APP`: the app's calls start failing at once. No
+// passkey: taking access away should always be easy.
+fn cmd_token_remove(db: i64, app: str) -> bool uses Io, Db(write, "tokens", "grants")
+  requires db >= 0 and app.trim().len > 0
+{
+    panic("not written yet");
+}
+
+// Runs one command: args[0] is the command word (add, paste, edit, list, get,
+// show, copy, delete, token, serve); no command at all prints usage and
+// returns 2, and so does a command missing its words or a NAME that is not a
+// valid name. add/edit read the pasted value when VALUE is omitted; serve
+// takes --port; token branches again into add, list and remove. Returns the
+// exit code: 0 done, 1 the command refused (the person said no at the
+// passkey, the name was taken, ...).
+pub fn dispatch(db: i64, key: str, args: List[str]) -> i64 uses Io, Net, Db, Presence, Clipboard, Clock, Rand
+  requires db >= 0 and key.len > 0
+{
+    panic("not written yet");
+}
+
+example "list prints each name and when it changed" {
+    let db = open_store(":memory:");
+    check store_add_new(db, "k", "github", "ghp_1", "work key", "2026-12-14 09:00");
+    check cmd_list(db);
+    check printed() == "github  2026-12-14 09:00\n";
+}
+
+example "token list prints each app and its grants" {
+    let db = open_store(":memory:");
+    check token_put(db, "backup", sha256("t1"), false, "2026-12-14 09:00", list_of(["github", "aws"])) >= 0;
+    check token_put(db, "sync", sha256("t2"), true, "2026-12-14 09:00", list(str)) >= 0;
+    check cmd_token_list(db);
+    check printed() == "backup  2026-12-14 09:00  github aws\nsync  2026-12-14 09:00  all items\n";
+}

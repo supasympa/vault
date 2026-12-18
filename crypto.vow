@@ -1,0 +1,25 @@
+// One vault entry sealed under the master key, and opened again. The library
+// does all the cryptography (seal/unseal are ChaCha20-Poly1305); nothing here
+// invents its own.
+
+pub union Reveal { Opened(str, str), Rejected, }
+
+// Seals value and note under key as text safe for the database: only
+// unseal_entry with the same key can read them back.
+pub fn seal_entry(key: str, value: str, note: str) -> str
+  example unseal_entry("k", seal_entry("k", "v", "n")) == Reveal.Opened("v", "n")
+  example unseal_entry("k", seal_entry("k", "", "")) == Reveal.Opened("", "")
+  example unseal_entry("other", seal_entry("k", "v", "n")) == Reveal.Rejected
+{
+    panic("not written yet");
+}
+
+// Opens text from seal_entry. Rejected when the key is wrong or the sealed
+// text was changed since it was written — never a crash.
+pub fn unseal_entry(key: str, sealed: str) -> Reveal
+  example unseal_entry("k", seal_entry("k", "v", "n")) == Reveal.Opened("v", "n")
+  example unseal_entry("k", "not sealed text") == Reveal.Rejected
+  example unseal_entry("k", "") == Reveal.Rejected
+{
+    panic("not written yet");
+}

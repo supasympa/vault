@@ -1,0 +1,16 @@
+// The secrets vault: items sealed under a master key the OS keychain keeps,
+// opened with the system passkey (fingerprint or face), and shared with other
+// apps through per-app tokens. main only sets the stage: it makes sure the
+// keychain key exists, opens the store at cli.db_path(), and hands both to
+// cli.dispatch, mapping its exit code. It stops with a clear message (exit 1)
+// when the keychain key or the store cannot be opened. Every command, the
+// passkey check and the API live in the other files.
+
+import "vault";
+import "store";
+import "cli";
+
+fn main() uses Io, Env, Net, Clock, Rand, Db, Secret, Clipboard, Presence
+{
+    panic("not written yet");
+}
